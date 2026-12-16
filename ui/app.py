@@ -21,11 +21,6 @@ def respond(
     result = agent.invoke(
         {
             "messages": [{"role": "user", "content": message}],
-            "current_recipe_id": None,
-            "current_step": None,
-            "timer_end": None,
-            "intent": "",
-            "recipes": [],
         },
         config={"configurable": {"thread_id": thread_id}},
     )
@@ -85,6 +80,9 @@ def create_demo() -> gr.Blocks:
 
 
 def main() -> None:
+    from src.agent.nodes import initialize_recipe_agent
+
+    initialize_recipe_agent()
     create_demo().launch()
 
 

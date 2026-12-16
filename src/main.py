@@ -1,6 +1,7 @@
 import logging
 
 from src.agent.graph import app
+from src.agent.nodes import initialize_recipe_agent
 
 # Конфигурация для работы с потоками
 THREAD_CONFIG = {"configurable": {"thread_id": "cli"}}
@@ -9,6 +10,7 @@ THREAD_CONFIG = {"configurable": {"thread_id": "cli"}}
 def main():
     logging.basicConfig(level=logging.INFO)
     print("Инициализация агента...")
+    initialize_recipe_agent()
     first_query = True
     # Бесконечный цикл для продолжения общения с агентом
     while True:
@@ -30,19 +32,21 @@ def main():
         result = app.invoke(
             {
                 "messages": [{"role": "user", "content": query}],
-                "current_recipe_id": None,
-                "current_step": None,
-                "timer_end": None,
-                "intent": "",
-                "recipes": [],
             },
             config=THREAD_CONFIG,
         )
-        last = result["messages"][-1]
-        if last.get("role") == "assistant":
-            print(f"\nОтвет: {last['content']}")
-        else:
-            print("\nПока умею искать рецепты. Переформулируйте запрос, например: хочу приготовить борщ.")
+
+        # Сохраняем последнее сообщение пользователя
+        messages = result["messages"]
+        last_user_idx = max(i for i, m in enumerate(messages) if m["role"] == "user")
+
+        # Выводим всё, что было сгенерировано после него
+        for msg in messages[last_user_idx + 1:]:
+            if msg["role"] == "assistant":
+                print(f"\nОтвет: {msg['content']}")
+            else:
+                print("\nПока умею искать рецепты. Переформулируйте запрос, например: хочу приготовить борщ.")
+
 
 
 if __name__ == "__main__":

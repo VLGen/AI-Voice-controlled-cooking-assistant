@@ -18,29 +18,76 @@ def parse_ingredients(ingredients: list[str]) -> list[dict]:
     parsed_ingredients = []     # Список распаршенных ингредиентов 
     
     for ingredient in ingredients:
-        ingredient_split = ingredient.rsplit(' - ', 1)
-        if len(ingredient_split) == 1:
-            parsed_ingredients.append({'name': ingredient_split[0], 'amount': '', 'unit': ''})
+        original_ingredient = ingredient
+        ingredient = ingredient.strip()
+        if not ingredient or ingredient == "*" or ingredient.endswith(":"):
             continue
-        
-        name = ingredient_split[0]
-        rest = ingredient_split[1]
-        pattern = r"\d+(?:[.,/]\d+)?"
-        match = re.search(pattern, rest)
 
-        if match:
-            amount = match.group()
-            unit = rest.replace(amount, '', 1).strip(' -')
-        else:
-            unit = rest.strip(' -')
-            parsed_ingredients.append({'name': name, 'amount': '', 'unit': unit})
+        separators = list(re.finditer(r"\s+-\s+|^-\s*", ingredient))
+        separator = next(
+            (
+                match
+                for match in reversed(separators)
+                if not (
+                    re.search(r"\d\s*$", ingredient[:match.start()])
+                    and re.match(r"\s*-\s*\d", ingredient[match.start():])
+                )
+            ),
+            None,
+        )
+        if separator is None:
+            if original_ingredient.endswith(" - "):
+                ingredient = ingredient[:-1].rstrip()
+                name = re.sub(r"\s+-\s*$", "", ingredient).strip()
+                parsed_ingredients.append(
+                    {"name": name, "amount": "", "unit": ""}
+                )
+                continue
+            parsed_ingredients.append(
+                {"name": ingredient, "amount": "", "unit": ""}
+            )
             continue
+
+        name = ingredient[:separator.start()]
+        rest = ingredient[separator.end():]
+        name = re.sub(r"\s+-\s*$", "", name).strip()
+        rest = rest.strip(" -")
+
+        amount_pattern = r"\d+/\d+|\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?"
+        match = re.match(amount_pattern, rest)
+        if match:
+            amount = match.group().strip()
+            unit = rest[match.end():].split("(", 1)[0].strip(" -")
+        else:
+            amount = ""
+            unit = rest
+
         parsed_ingredients.append({'name': name, 'amount': amount, 'unit': unit})
 
     return parsed_ingredients
 
-def insert_recipe(cur, recipe_data: dict) -> int:
-    """Функция добавления рецепта в таблицу и получения его id"""
+def insert_recipe(cur, recipe_data: dict) -> tuple[int, bool]:
+    """Возвращает id рецепта и признак, что новая запись была создана."""
+    # При повторном импорте не добавляем рецепт и его дочерние записи второй раз.
+    cur.execute(
+        """
+        SELECT id
+        FROM recipes
+        WHERE name = %s
+          AND link IS NOT DISTINCT FROM %s
+          AND description IS NOT DISTINCT FROM %s
+        LIMIT 1
+        """,
+        (
+            recipe_data['title'],
+            recipe_data['link'],
+            recipe_data['description'],
+        ),
+    )
+    existing_recipe = cur.fetchone()
+    if existing_recipe:
+        return existing_recipe[0], False
+
     cur.execute(
         """
         INSERT INTO recipes (name, description, link)
@@ -49,7 +96,7 @@ def insert_recipe(cur, recipe_data: dict) -> int:
         """,
         (recipe_data['title'], recipe_data['description'], recipe_data['link'])
     )
-    return cur.fetchone()[0]      # Получение возвращаемого id
+    return cur.fetchone()[0], True
 
 def insert_steps(cur, recipe_id: int, steps: list[str]) -> None:
     """Функция добавления шагов приготовления в таблицу"""
@@ -100,7 +147,9 @@ def insert_data(ds):
                 for recipe in ds:
                     # Добавление данных в таблицу recipes
                     recipe_data = {'title': recipe['title'], 'description': recipe['description'], 'link': recipe['link']}   # Есть значения description == null, будут ли какие-то ошибки при добавлении их в базу?
-                    recipe_id = insert_recipe(cur, recipe_data)
+                    recipe_id, inserted = insert_recipe(cur, recipe_data)
+                    if not inserted:
+                        continue
                     # Добавление данных в таблицу steps
                     insert_steps(cur, recipe_id, recipe['recipe'])
                     # Парсим ингредиенты

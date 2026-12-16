@@ -22,17 +22,20 @@ class RecipeAgent():
         self.system_prompt = Path(__file__).parents[0] / "prompts" / "system_prompt.md"
         self.system_prompt_text = self.system_prompt.read_text(encoding="utf-8")
         
-    def get_recipes(self, query: str):
+    def get_recipes(self, query: str) -> list[dict]:
         """Получение списка рецептов"""
         return search_recipes(query, model=self.embedd_model)
 
-    def get_answer(self, query: str, history: list[dict] | None = None):
+    def get_answer(
+        self, query: str, history: list[dict] | None = None
+    ) -> tuple[str, list[dict]]:
         """Получение ответа от LLM"""
-        self.recipes = self.get_recipes(query)
-        return generate_answer(
+        recipes = self.get_recipes(query)
+        answer = generate_answer(
             query,
             model=self.model,
             system_prompt=self.system_prompt_text,
-            recipes=self.recipes,
+            recipes=recipes,
             history=history or [],
         )
+        return answer, recipes

@@ -1,20 +1,14 @@
-from typing import TypedDict, Annotated
-from datetime import timedelta
+from typing import Annotated, TypedDict
+from typing_extensions import NotRequired
+from datetime import datetime
 import operator
-
-# Создаем функцию-редьюсер
-def keep_last_value(current_value, new_value):
-    """Если новое значение пустое (None или []), оставляем старое"""
-    if new_value:
-        return new_value
-    return current_value
 
 class AgentState(TypedDict):
     messages: Annotated[list[dict], operator.add]               # история сообщений
-    # Применяю редьюсер ко всем полям
-    current_recipe_id: Annotated[int | None, keep_last_value]   # id текущего рецепта                   
-    current_step: Annotated[int | None, keep_last_value]        # номер текущего шага                  
-    timer_end: Annotated[timedelta | None, keep_last_value]     # таймер
-    intent: str                                                 # намерение пользователя
-    recipes: Annotated[list[dict], keep_last_value]             # список рецептов
-    
+    # Эти поля заменяются целиком, поэтому None и [] могут сбрасывать состояние.
+    current_recipe_id: NotRequired[int | None]                   # id текущего рецепта
+    current_step: NotRequired[int | None]                        # следующий номер шага
+    timer_end: NotRequired[datetime | None]                      # время окончания таймера
+    intent: NotRequired[str]                                     # намерение пользователя
+    recipes: NotRequired[list[dict]]                             # результаты поиска
+    recipe_modifications: NotRequired[list[dict]]                # изменения рецепта в сессии

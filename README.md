@@ -36,6 +36,7 @@ src/
     steps.py                 # загрузка шагов из базы
     recipe_context.py        # загрузка контекста выбранного рецепта
   embeddings/model.py        # загрузка Sentence-Transformers
+  speech_recognition/        # faster-whisper и команды для LangGraph
   database/                  # схема и подключение к PostgreSQL
 ui/
   app.py                     # Gradio-чат
@@ -74,6 +75,7 @@ requirements.txt
 - Docker и Docker Compose
 - Ollama и установленная в ней языковая модель
 - Sentence-Transformers-модель с эмбеддингами размерности 1024
+- faster-whisper-модель `small` для локального CPU
 
 ## Установка и настройка
 
@@ -102,11 +104,21 @@ POSTGRES_PORT=5432
 
 EMBEDDING_MODEL=имя_модели_sentence_transformers
 LLM=имя_модели_ollama
+
+WHISPER_MODEL=small
+WHISPER_DEVICE=cpu
+WHISPER_COMPUTE_TYPE=int8
+WHISPER_LANGUAGE=ru
 ```
 
 Имена моделей должны быть доступны установленным библиотекам и Ollama
 соответственно. Для Ollama загрузите выбранную модель командой
 `ollama pull <имя_модели>`.
+
+Модель `small` используется для распознавания русской речи. При первом запуске
+faster-whisper загрузит её в локальный кэш; при последующих запусках модель
+загружается из кэша. Внутри одного процесса модель создаётся только один раз —
+при старте CLI или Gradio.
 
 ## Подготовка базы данных
 

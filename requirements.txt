@@ -6,4 +6,6 @@ pgvector
 ollama
 langgraph
 gradio
+faster-whisper
+av==13.1.0
 pytest

@@ -2,6 +2,7 @@ import logging
 
 from src.agent.graph import app
 from src.agent.nodes import initialize_recipe_agent
+from src.speech_recognition import initialize_speech_recognition
 
 # Конфигурация для работы с потоками
 THREAD_CONFIG = {"configurable": {"thread_id": "cli"}}
@@ -10,6 +11,7 @@ THREAD_CONFIG = {"configurable": {"thread_id": "cli"}}
 def main():
     logging.basicConfig(level=logging.INFO)
     print("Инициализация агента...")
+    initialize_speech_recognition()
     initialize_recipe_agent()
     first_query = True
     # Бесконечный цикл для продолжения общения с агентом

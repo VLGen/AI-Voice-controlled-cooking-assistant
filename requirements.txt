@@ -2,6 +2,11 @@ psycopg[binary]
 python-dotenv
 datasets
 sentence-transformers
+# Локальная модель Silero TTS и запись WAV
+torch
+scipy
+# Русская словесная форма чисел перед синтезом
+num2words
 pgvector
 ollama
 langgraph

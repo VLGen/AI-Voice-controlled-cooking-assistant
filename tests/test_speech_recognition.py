@@ -76,6 +76,7 @@ def test_voice_command_is_sent_to_langgraph(monkeypatch):
 
 
 def test_ui_logs_voice_processing_error(monkeypatch, caplog):
+    """Ошибка распознавания голосовой команды записывается в журнал."""
     from ui import app
 
     def fail_processing(_audio_path, _thread_id):
@@ -84,13 +85,20 @@ def test_ui_logs_voice_processing_error(monkeypatch, caplog):
     monkeypatch.setattr(app, "process_voice_command", fail_processing)
 
     with caplog.at_level(logging.INFO), pytest.raises(RuntimeError, match="test failure"):
-        app.respond_from_audio("command.wav", [], "test-thread")
+        app.respond_from_audio(
+            "command.wav",
+            [],
+            "test-thread",
+            None,
+            True,
+        )
 
     assert "Обработка голосовой записи: command.wav" in caplog.text
     assert "Ошибка обработки голосовой команды" in caplog.text
 
 
 def test_audio_change_updates_only_chatbot(monkeypatch):
+    """Голосовой запрос обновляет чат и запускает отдельный TTS-запрос."""
     from ui import app
 
     monkeypatch.setattr(
@@ -101,17 +109,21 @@ def test_audio_change_updates_only_chatbot(monkeypatch):
             answer="Шаг 2",
         ),
     )
+    monkeypatch.setattr(app, "start_tts", lambda *_: "tts-request")
 
-    history = app.respond_from_audio(
+    history, audio_path = app.respond_from_audio(
         "command.wav",
         [],
         "test-thread",
+        None,
+        True,
     )
 
     assert history[-2:] == [
         {"role": "user", "content": "Следующий шаг"},
         {"role": "assistant", "content": "Шаг 2"},
     ]
+    assert audio_path == "tts-request"
 
     config = app.create_demo().get_config_file()
     audio_dependencies = [
@@ -119,8 +131,56 @@ def test_audio_change_updates_only_chatbot(monkeypatch):
         for dependency in config["dependencies"]
         if dependency["targets"] and dependency["targets"][0][1] == "change"
     ]
-    assert len(audio_dependencies) == 1
-    assert audio_dependencies[0]["outputs"] == [3]
+    assert len(audio_dependencies) == 2
+    processing_dependency = next(
+        dependency
+        for dependency in audio_dependencies
+        if dependency["outputs"] == [4, 3]
+    )
+    cancel_dependency = next(
+        dependency
+        for dependency in audio_dependencies
+        if dependency["outputs"] == [11, 3]
+    )
+    assert processing_dependency["inputs"] == [9, 4, 2, 3, 10]
+    assert cancel_dependency["inputs"] == [3]
+
+
+def test_text_response_returns_tts_audio(monkeypatch):
+    """Текстовый ответ запускает TTS и возвращает идентификатор запроса."""
+    from src.agent import graph
+    from ui import app
+
+    class FakeApp:
+        def invoke(self, state, config):
+            assert state == {
+                "messages": [{"role": "user", "content": "Следующий шаг"}]
+            }
+            assert config == {"configurable": {"thread_id": "test-thread"}}
+            return {
+                "messages": [
+                    {"role": "user", "content": "Следующий шаг"},
+                    {"role": "assistant", "content": "Шаг 2"},
+                ]
+            }
+
+    monkeypatch.setattr(graph, "app", FakeApp())
+    monkeypatch.setattr(app, "start_tts", lambda *_: "tts-request")
+
+    message, history, audio_path = app.respond(
+        " Следующий шаг ",
+        [],
+        "test-thread",
+        None,
+        True,
+    )
+
+    assert message == ""
+    assert history[-2:] == [
+        {"role": "user", "content": "Следующий шаг"},
+        {"role": "assistant", "content": "Шаг 2"},
+    ]
+    assert audio_path == "tts-request"
 
 
 def test_faster_whisper_can_decode_audio(tmp_path):
